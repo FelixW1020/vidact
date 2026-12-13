@@ -40,12 +40,13 @@ class BCPolicy:
 class VideoPolicy:
     """Predict the next 16 frames with the video model, read actions off them with the IDM."""
 
-    def __init__(self, video_run, idm_path, steps=12, keep=0):
+    def __init__(self, video_run, idm_path, steps=12, keep=0, cfg=1.0):
         from train_video import load_trained
         self.vae = ltx.load_vae()
         self.tr = load_trained(video_run)
         self.net, _ = load_idm(idm_path)
-        self.emb = torch.load(ltx_data() / "text_emb.pt")
+        from train_video import load_emb
+        self.emb, self.cfg = load_emb(), cfg
         self.lang = [t.language for t in (suite().get_task(i) for i in range(10))]
         self.steps = steps
         self.gen = torch.Generator(device="cuda").manual_seed(0)
@@ -68,7 +69,8 @@ class VideoPolicy:
         prompts = [self.lang[j[0]] for j in jobs]
         te = torch.stack([self.emb[p][0] for p in prompts]).cuda()
         tm = torch.stack([self.emb[p][1] for p in prompts]).cuda()
-        fut = ltx.predict(self.vae, self.tr, ctx, te, tm, steps=self.steps, gen=self.gen)  # (B,16,512,512,3)
+        fut = ltx.predict(self.vae, self.tr, ctx, te, tm, steps=self.steps, gen=self.gen,
+                          cfg=self.cfg, null=self.emb[""])  # (B,16,512,512,3)
         sel = fut[:, [d - 1 for d in FUTURE_AT]]
         b = sel.shape[0]
         sel = torch.nn.functional.interpolate(

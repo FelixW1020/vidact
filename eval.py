@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--tasks", default="0,1,2,3,4,5,6,7,8,9")
     ap.add_argument("--replan", type=int, default=8)
     ap.add_argument("--steps", type=int, default=12, help="video sampling steps")
+    ap.add_argument("--cfg", type=float, default=1.0, help="video guidance scale (needs a --text_drop model)")
     ap.add_argument("--envs", type=int, default=20)
     ap.add_argument("--keep", type=int, default=0, help="save this many predictions for figures")
     ap.add_argument("--out", required=True)
@@ -38,7 +39,7 @@ def main():
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     pol = (BCPolicy(a.idm) if a.kind == "bc" else SmolVLAPolicy(a.idm) if a.kind == "smolvla"
-           else VideoPolicy(a.video, a.idm, a.steps, a.keep))
+           else VideoPolicy(a.video, a.idm, a.steps, a.keep, a.cfg))
     if a.kind == "hybrid":
         pol = HybridPolicy(BCPolicy(a.bc), pol, a.bc_steps)
     tasks = [int(t) for t in a.tasks.split(",")]

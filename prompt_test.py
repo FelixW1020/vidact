@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--idm", required=True)
     ap.add_argument("--demos", type=int, default=3)
     ap.add_argument("--times", default="0,8,16,48")
+    ap.add_argument("--cfg", type=float, default=1.0)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     out = Path(a.out)
@@ -35,7 +36,8 @@ def main():
     from train_video import load_trained
     vae, tr = ltx.load_vae(), load_trained(a.video)
     idm, _ = load_idm(a.idm)
-    emb = torch.load(DATA / "text_emb.pt")
+    from train_video import load_emb
+    emb = load_emb()
     _, val, _ = split(a.demos)
     tasks = sorted(val)
     res = {}
@@ -60,7 +62,7 @@ def main():
                 te = torch.stack([emb[x[key]][0] for x in bt]).cuda()
                 tm = torch.stack([emb[x[key]][1] for x in bt]).cuda()
                 gen = torch.Generator(device="cuda").manual_seed(s)       # same noise for both prompts
-                f = ltx.predict(vae, tr, ctx, te, tm, gen=gen)[:, [d - 1 for d in FUTURE_AT]]
+                f = ltx.predict(vae, tr, ctx, te, tm, gen=gen, cfg=a.cfg, null=emb[""])[:, [d - 1 for d in FUTURE_AT]]
                 preds.append(torch.nn.functional.interpolate(
                     f.flatten(0, 1).permute(0, 3, 1, 2).float(), size=(128, 128), mode="bilinear",
                     antialias=True).round().clamp(0, 255).byte().view(b, len(FUTURE_AT), 3, 128, 128))

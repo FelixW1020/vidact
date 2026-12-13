@@ -219,6 +219,7 @@ What this suggests for the method, not yet tested:
 |---|---|---|
 | Video model, 3 demos, pool 18 / 36 / 9 tasks, each with the offline diagnostic | H100 | training one after another, ~2.6 h each |
 | Video model, 10 demos, 72 pool tasks | H100 | queued after the 3-demo sweep |
+| **Fix for the episode start**: 10-demo video model retrained with 25% episode-start clips and 10% text dropout. Guidance scale picked on held-out demos (1, 2 or 4), then 200 closed-loop episodes ([`fix_chain.sh`](fix_chain.sh)) | A100 | training, ~8 h for the whole chain |
 | Closed loop: 10 demos no pool; 3 demos no pool; 3 demos with the IDM retrained on predicted futures | A100 / H100 | running |
 
 ## Reproduce

@@ -145,8 +145,9 @@ def flow_loss(tr, z, text, text_mask):
 
 
 @torch.no_grad()
-def sample(tr, z_ctx, text, text_mask, h, w, steps=12, gen=None):
-    """Generate the 2 future latent frames given normalized context latents (B, C, 2, h, w)."""
+def sample(tr, z_ctx, text, text_mask, h, w, steps=12, gen=None, cfg=1.0, null=None):
+    """Generate the 2 future latent frames given normalized context latents (B, C, 2, h, w).
+    cfg > 1 applies classifier-free guidance against the empty prompt null = (emb, mask)."""
     b, c = z_ctx.shape[:2]
     dev = z_ctx.device
     f = N_LAT
@@ -157,17 +158,25 @@ def sample(tr, z_ctx, text, text_mask, h, w, steps=12, gen=None):
     sig = torch.linspace(1.0, 0.0, steps + 1, device=dev)
     for i in range(steps):
         st = torch.where(cm, 0.0, sig[i]).float()
-        v = model_out(tr, x.to(torch.bfloat16), st, text, text_mask, f, h, w).float()
+        if cfg != 1.0:
+            ne = null[0][None].expand(b, -1, -1).to(text)
+            nm = null[1][None].expand(b, -1).to(text_mask)
+            vv = model_out(tr, torch.cat([x, x]).to(torch.bfloat16), torch.cat([st, st]),
+                           torch.cat([text, ne]), torch.cat([text_mask, nm]), f, h, w).float()
+            vc, vu = vv[:b], vv[b:]
+            v = vu + cfg * (vc - vu)
+        else:
+            v = model_out(tr, x.to(torch.bfloat16), st, text, text_mask, f, h, w).float()
         x_new = x + (sig[i + 1] - sig[i]) * v
         x = torch.where(cm[..., None], x, x_new)
     return unpack(x, f, h, w)
 
 
 @torch.no_grad()
-def predict(vae, tr, ctx_frames, text, text_mask, steps=12, gen=None):
+def predict(vae, tr, ctx_frames, text, text_mask, steps=12, gen=None, cfg=1.0, null=None):
     """uint8 context frames (B, 9, H, W, 3) on GPU -> uint8 predicted frames (B, 16, VID_RES, VID_RES, 3)."""
     assert ctx_frames.shape[1] == CTX
     z_ctx = encode(vae, ctx_frames)
     h, w = z_ctx.shape[-2:]
-    z = sample(tr, z_ctx, text, text_mask, h, w, steps, gen)
+    z = sample(tr, z_ctx, text, text_mask, h, w, steps, gen, cfg, null)
     return decode(vae, z, gen)[:, CTX:CTX + HORIZON]

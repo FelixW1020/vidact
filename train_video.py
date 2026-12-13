@@ -43,14 +43,28 @@ class Clips:
             sel &= np.isin(m["task"], list(keep_task))
         self.idx = np.nonzero(sel)[0]
         self.task = m["task"]
+        self.start = self.idx[m["t"][self.idx] <= 8]          # clips whose context reaches the episode start
         self.n_eps = len(set(m["ep"][self.idx].tolist()))
 
     def __len__(self):
         return len(self.idx)
 
-    def batch(self, rng, n):
-        k = np.sort(rng.choice(self.idx, n, replace=len(self.idx) < n))
+    def batch(self, rng, n, start_frac=0.0):
+        ns = int(round(n * start_frac))
+        k = np.concatenate([rng.choice(self.start, ns, replace=len(self.start) < ns),
+                            rng.choice(self.idx, n - ns, replace=len(self.idx) < n - ns)]).astype(int)
+        k = np.sort(k)
         return torch.from_numpy(np.ascontiguousarray(self.z[k])), self.task[k].tolist()
+
+
+def load_emb():
+    """Prompt embeddings, plus the empty prompt "" used for text dropout and guidance."""
+    emb = torch.load(DATA / "text_emb.pt")
+    null = DATA / "text_null.pt"
+    if not null.exists():
+        torch.save(ltx.encode_text([""]), null)
+    emb.update(torch.load(null))
+    return emb
 
 
 def text_batch(emb, prompts, dev):
@@ -96,6 +110,10 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--rank", type=int, default=128)
     ap.add_argument("--from_scratch", action="store_true", help="random-init transformer (no web video)")
+    ap.add_argument("--start_frac", type=float, default=0.0,
+                    help="share of each target batch drawn from episode-start clips (context reaches t=0)")
+    ap.add_argument("--text_drop", type=float, default=0.0,
+                    help="probability of replacing the instruction with the empty prompt (enables guidance)")
     ap.add_argument("--out")
     a = ap.parse_args()
     out = Path(a.out or RUNS / f"video_d{a.demos}_p{a.pool}{'_scratch' if a.from_scratch else ''}")
@@ -110,7 +128,7 @@ def main():
     val = Clips("goal", keep_ep=ep_id(va_split))
     ptasks = pool_tasks()[: a.pool] if a.pool else []
     pool = Clips("pool", keep_task=ptasks) if a.pool else None
-    emb = torch.load(DATA / "text_emb.pt")
+    emb = load_emb()
     print(f"target clips {len(target)} ({target.n_eps} eps), val {len(val)}, "
           f"pool {len(pool) if pool else 0} ({pool.n_eps if pool else 0} eps, {a.pool} tasks)", flush=True)
 
@@ -136,12 +154,14 @@ def main():
     print(json.dumps(log[-1]), flush=True)
     for step in range(1, a.steps + 1):
         if pool is not None:
-            z1, p1 = target.batch(rng, a.bs // 2)
+            z1, p1 = target.batch(rng, a.bs // 2, a.start_frac)
             z2, p2 = pool.batch(rng, a.bs - a.bs // 2)
             z, prompts = torch.cat([z1, z2]), p1 + p2
         else:
-            z, prompts = target.batch(rng, a.bs)
+            z, prompts = target.batch(rng, a.bs, a.start_frac)
         z = z.to(dev).float()
+        if a.text_drop:
+            prompts = ["" if rng.random() < a.text_drop else q for q in prompts]
         t, m = text_batch(emb, prompts, dev)
         with torch.autocast("cuda", torch.bfloat16):
             loss = ltx.flow_loss(tr, z, t, m)
