@@ -1,24 +1,23 @@
 # vidact: does action-free video help a video-action policy when labelled demos are scarce?
 
-> **Status: in progress. Last update 13 Dec 2026, 06:15 UTC.**
-> Baselines are done. The 0- and 72-pool-task video models at 3 demos are trained and diagnosed. The rest of the sweep is training, and closed-loop runs are under way.
+> **Status: in progress. Last update 13 Dec 2026, 08:45 UTC.**
+> Baselines are done. The video-action policy's first closed-loop runs failed, and the cause is traced to the episode start (section 4). The pool-size sweep is still training.
 > Every number here comes from a file in [`results/`](results/), and [`make_figures.py`](make_figures.py) rebuilds every figure from those files.
 
 ## TL;DR so far
 
 - **Baselines, same 200 LIBERO-Goal episodes:**
   - BC: 64.5% with 3 labelled demos per task, 84.5% with 10.
-  - SmolVLA (450M, VLM-initialised): 87.5% with 10.
-- **The IDM needs the right future frames.** Given the *true* future frames, the IDM predicts the demonstrated actions better than BC: action error 0.381 vs 0.412.
-- **With 3 demos per task, the video model is the bottleneck.**
-  - The predicted futures get the direction of motion right, but the arm lags and blurs by +12 to +16 frames.
-  - Fed those predictions, the IDM's error is 0.431, worse than BC.
-  - Doubling the sampling steps changes nothing.
+  - SmolVLA (450M, VLM-initialised): 72.5% with 3, 87.5% with 10.
+- **The video-model → IDM policy fails in closed loop: 4% with 3 demos, about 7% with 10.**
+- **Why:** at the start of an episode all ten tasks look the same, and the video model barely uses the instruction there.
+  - Swapping in the wrong instruction hardly changes its first prediction.
+  - The arm makes a generic first move toward the middle of the table. The model then reads the task from that motion and follows its own mistake.
+  - Once the arm is already moving the right way, the instruction does matter: the wrong one raises action error from 0.35 to 0.52.
+- **The IDM needs the right future frames.** Given the *true* future frames, it predicts the demonstrated actions better than BC: action error 0.381 vs 0.412.
 - **Action-free video makes a better video model, but so far barely better actions.**
-  - With 3 demos and no pool, the video model overfits after 1,000 steps: best held-out loss 0.117, rising to 0.130.
-  - With 72 pool tasks, it settles at 0.110.
-  - The predicted-future action error moves only from 0.435 to 0.431. That closes about 7% of the remaining gap to true futures, and may be noise.
-  - Lower video loss is not turning into the motion detail the IDM needs.
+  - With 3 demos and no pool, the video model overfits after 1,000 steps. With 72 pool tasks its held-out loss settles at 0.110.
+  - The predicted-future action error moves only from 0.435 to 0.431.
 
 ## Why this question
 
@@ -78,25 +77,30 @@ flowchart LR
 
 Per task, from [`figures/per_task.md`](figures/per_task.md):
 
-| Task | BC, 3 demos | BC, 10 demos | SmolVLA, 10 demos |
-|---|---|---|---|
-| 0: open the middle drawer of the cabinet | 4/20 | 10/20 | 14/20 |
-| 1: put the bowl on the stove | 16/20 | 20/20 | 20/20 |
-| 2: put the wine bottle on top of the cabinet | 18/20 | 20/20 | 16/20 |
-| 3: open the top drawer and put the bowl inside | 8/20 | 14/20 | 16/20 |
-| 4: put the bowl on top of the cabinet | 13/20 | 18/20 | 19/20 |
-| 5: push the plate to the front of the stove | 16/20 | 16/20 | 20/20 |
-| 6: put the cream cheese in the bowl | 3/20 | 13/20 | 14/20 |
-| 7: turn on the stove | 20/20 | 20/20 | 20/20 |
-| 8: put the bowl on the plate | 13/20 | 20/20 | 18/20 |
-| 9: put the wine bottle on the rack | 18/20 | 18/20 | 18/20 |
-| **overall** | **64.5%** | **84.5%** | **87.5%** |
+| Task | BC, 3 demos | SmolVLA, 3 demos | BC, 10 demos | SmolVLA, 10 demos |
+|---|---|---|---|---|
+| 0: open the middle drawer of the cabinet | 4/20 | 2/20 | 10/20 | 14/20 |
+| 1: put the bowl on the stove | 16/20 | 19/20 | 20/20 | 20/20 |
+| 2: put the wine bottle on top of the cabinet | 18/20 | 18/20 | 20/20 | 16/20 |
+| 3: open the top drawer and put the bowl inside | 8/20 | 16/20 | 14/20 | 16/20 |
+| 4: put the bowl on top of the cabinet | 13/20 | 16/20 | 18/20 | 19/20 |
+| 5: push the plate to the front of the stove | 16/20 | 16/20 | 16/20 | 20/20 |
+| 6: put the cream cheese in the bowl | 3/20 | 14/20 | 13/20 | 14/20 |
+| 7: turn on the stove | 20/20 | 19/20 | 20/20 | 20/20 |
+| 8: put the bowl on the plate | 13/20 | 13/20 | 20/20 | 18/20 |
+| 9: put the wine bottle on the rack | 18/20 | 12/20 | 18/20 | 18/20 |
+| **overall** | **64.5%** | **72.5%** | **84.5%** | **87.5%** |
 
-Pending:
-- SmolVLA with 3 demos per task.
-- The video-action policy.
+SmolVLA's VLM pretraining buys about 8 points over BC at 3 demos (cream cheese: 14/20 vs 3/20), and the gap shrinks to 3 points at 10 demos.
 
-The first video-action run (3 demos, 72 pool tasks) was stopped after 16 episodes, all from task 0: 0/16, against BC's 4/20 on that task. The diagnostic below showed why, and it was cheaper to fix the cause than to finish a 4-hour run.
+**The video-action policy fails in closed loop.**
+
+| Video model → IDM | Success | Same-size BC |
+|---|---|---|
+| 3 demos, 72 pool tasks | **4.0%** (8/200) | 64.5% |
+| 10 demos, no pool | about 7% (run 100/200 done) | 84.5% |
+
+It solves only a few episodes of "put the wine bottle on top of the cabinet" (6/20) and fails almost everything else. Offline it was only a little behind BC (section 2), so section 4 traces where the gap opens.
 
 ### 2. Where the video-action chain loses accuracy
 
@@ -120,7 +124,7 @@ The first video-action run (3 demos, 72 pool tasks) was stopped after 16 episode
   - The policy's error falls from 0.431 to 0.422, still behind BC's 0.412.
   - The IDM learned to trust the futures less. Its error with true futures rose (0.381 → 0.403), and with no motion it fell (0.500 → 0.442).
   - So it moves toward BC rather than reading the predictions better.
-  - Its simulator run is queued.
+  - Its simulator run is under way.
 
 What the errors look like. Top row: true frames at +4, +8, +12, +16 steps. Bottom row: predicted. The predicted arm heads the right way but trails the real one and smears by +16.
 
@@ -147,6 +151,36 @@ Flow-matching loss on held-out target demos, with fixed noise:
 
 A 6% lower video loss closes only about 7% of the remaining gap to true futures. A likely reason, not yet tested: flow-matching loss weights every pixel equally. The IDM cares about a small region: where the gripper and the object it's touching will be. Pool video of other scenes improves the background and lighting statistics, which the loss rewards, more than the arm motion the IDM needs. The 18 / 36 / 9-task points, and closed-loop success for 0 vs 72, will show whether a trend exists.
 
+### 4. Why the video policy fails in closed loop
+
+**What the arm does.** "Turn on the stove", 10 demos per task, the same 4 initial states for both policies ([`probe.py`](probe.py)):
+
+![BC vs video policy, turn on the stove](results/probe/d10_p0_task7/bc_vs_video.png)
+
+*Top: BC reaches the stove knob on the left and finishes in about 80 steps. Middle and bottom: the video policy lunges to the middle of the table, twists the gripper, and wanders until the 300-step limit.*
+
+| turn on the stove, 4 episodes | Success | Steps | Mean arm action size |
+|---|---|---|---|
+| BC | 4/4 | 76–80 | 0.173 |
+| video model → IDM | 0/4 | 300 (timeout) | 0.077 |
+
+So the arm is not just slow. It heads for the wrong place from the first moves.
+
+**Does the video model listen to the instruction?** [`prompt_test.py`](prompt_test.py) predicts the same held-out moments twice, once with the true instruction and once with another task's, using the same noise:
+
+| Moment in the demo (10-demo model) | Pixel change from swapping the instruction | Action error, true instruction | Action error, wrong instruction |
+|---|---|---|---|
+| t = 0, arm still | 0.8 | **0.574** | 0.640 |
+| t = 8 | 2.4 | 0.348 | 0.521 |
+| t = 16 | 2.0 | 0.294 | 0.333 |
+| t = 48 | 2.6 | 0.442 | 0.463 |
+
+- Once the arm is moving (t = 8), the model clearly uses the instruction: the wrong one raises the action error from 0.35 to 0.52.
+- At the start (t = 0), it barely does. Swapping the instruction moves the prediction a third as much, and the action error is the worst of any moment.
+- At the start of a LIBERO-Goal episode every task looks the same, so the instruction is the only cue. The model has learned only a weak, averaged first move, and the IDM turns it into a small move toward the middle of the table.
+- After that the context frames show motion toward the wrong object. The model reads the task from the motion and follows its own mistake.
+- The offline diagnostic in section 2 sampled only t ≥ 16, after the demonstrator had already committed to the goal. That is why it understated the gap.
+
 ### Run log
 
 | Date (UTC) | Finding |
@@ -155,6 +189,9 @@ A 6% lower video loss closes only about 7% of the remaining gap to true futures.
 | 12 Dec | BC: 84.5% (10 demos), 64.5% (3 demos). The main regime moves to 3 demos. |
 | 13 Dec | Video model with 3 demos and 72 pool tasks finished; the diagnostic shows the video model is the bottleneck (above). |
 | 13 Dec | SmolVLA, 10 demos: 87.5%. |
+| 13 Dec | SmolVLA, 3 demos: 72.5%. |
+| 13 Dec | Video policy in closed loop: 4.0% (3 demos, 72 pool tasks); 10 demos, no pool, about 7% partway. |
+| 13 Dec | Probe and instruction test: the failure starts at the first move, where the model ignores the instruction (section 4). |
 | 13 Dec | IDM retrained on predicted futures: policy error 0.431 → 0.422, still behind BC (0.412). |
 | 13 Dec | Video model, 3 demos, no pool: overfits after 1k steps. Its action error with predicted futures is 0.435, vs 0.431 with 72 pool tasks. |
 
@@ -162,11 +199,10 @@ A 6% lower video loss closes only about 7% of the remaining gap to true futures.
 
 | Run | Where | Status |
 |---|---|---|
-| Video model, 3 demos, pool 0 / 18 / 36 / 9 tasks | H100 | training one after another, ~2.6 h each |
-| Video model, 10 demos, pool 0 and 72 | A100 / H100 | training |
-| Closed loop with the IDM retrained on predicted futures | H100 | queued |
-| SmolVLA, 3 demos | A100 | training |
-| Closed loop for the key pairs (pool 0 vs 72, at 3 and 10 demos) | after training | — |
+| Video model, 3 demos, pool 18 / 36 / 9 tasks, each with the offline diagnostic | H100 | training one after another, ~2.6 h each |
+| Video model, 10 demos, 72 pool tasks | H100 | queued after the 3-demo sweep |
+| Closed loop: 10 demos no pool; 3 demos no pool; 3 demos with the IDM retrained on predicted futures | A100 / H100 | running |
+| BC for the first 16 steps, then the video policy (tests the episode-start diagnosis), 50 episodes | A100 | running |
 
 ## Reproduce
 

@@ -16,14 +16,16 @@ from pathlib import Path
 import numpy as np
 
 import sim
-from policy import BCPolicy, SmolVLAPolicy, VideoPolicy
+from policy import BCPolicy, HybridPolicy, SmolVLAPolicy, VideoPolicy
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["bc", "video", "smolvla"])
+    ap.add_argument("kind", choices=["bc", "video", "smolvla", "hybrid"])
     ap.add_argument("--idm", help="IDM/BC checkpoint, or the SmolVLA pretrained_model dir")
     ap.add_argument("--video")
+    ap.add_argument("--bc", help="hybrid only: BC checkpoint used for the first --bc_steps steps")
+    ap.add_argument("--bc_steps", type=int, default=16)
     ap.add_argument("--inits", type=int, default=20)
     ap.add_argument("--first_init", type=int, default=0)
     ap.add_argument("--tasks", default="0,1,2,3,4,5,6,7,8,9")
@@ -37,6 +39,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     pol = (BCPolicy(a.idm) if a.kind == "bc" else SmolVLAPolicy(a.idm) if a.kind == "smolvla"
            else VideoPolicy(a.video, a.idm, a.steps, a.keep))
+    if a.kind == "hybrid":
+        pol = HybridPolicy(BCPolicy(a.bc), pol, a.bc_steps)
     tasks = [int(t) for t in a.tasks.split(",")]
     jobs = [(t, i) for t in tasks for i in range(a.first_init, a.first_init + a.inits)]
     t0 = time.time()
@@ -48,7 +52,7 @@ def main():
         r = [x["success"] for x in res if x["task_id"] == t]
         print(f"task {t}: {np.mean(r):.2f} ({sum(r)}/{len(r)})")
     print(f"overall {np.mean([x['success'] for x in res]):.3f}  in {time.time() - t0:.0f}s")
-    if a.kind == "video" and a.keep:
+    if a.kind in ("video", "hybrid") and a.keep:
         np.savez_compressed(out / "predictions.npz", **{f"p{i}_{k}": v for i, d in enumerate(pol.kept)
                                                          for k, v in d.items() if k != "job"})
 

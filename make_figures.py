@@ -52,6 +52,8 @@ def rate(rows, task=None):
 
 def label_of(name):
     m = re.match(r"(bc|smolvla|va)_d(\d+)(?:_p(\d+))?(.*)", name)
+    if not m:                                  # probes such as hybrid_* are reported in the README only
+        return None, None, None, name
     kind, d, p, rest = m.groups()
     return kind, int(d), (int(p) if p else None), rest
 

@@ -1,0 +1,50 @@
+{
+ "args": {
+  "demos": 3,
+  "pool": 18,
+  "steps": 6000,
+  "bs": 16,
+  "lr": 0.0001,
+  "rank": 128,
+  "from_scratch": false,
+  "out": null
+ },
+ "pool_tasks": [
+  "put the black bowl at the front on the plate",
+  "pick up the butter and put it in the tray",
+  "open the bottom drawer of the cabinet",
+  "put the red mug on the left plate",
+  "pick up the book in the middle and place it on the cabinet shelf",
+  "turn off the stove",
+  "put the white bowl on the plate",
+  "pick up the tomato sauce and put it in the basket",
+  "open the top drawer of the cabinet and put the bowl in it",
+  "put the frying pan on the cabinet shelf",
+  "put the chocolate pudding to the left of the plate",
+  "put the chocolate pudding to the right of the plate",
+  "close the top drawer of the cabinet and put the black bowl on top of it",
+  "stack the left bowl on the right bowl and place them in the tray",
+  "put the red mug on the right plate",
+  "put the black bowl at the back on the plate",
+  "pick up the orange juice and put it in the basket",
+  "put the chocolate pudding in the top drawer of the cabinet and close it"
+ ],
+ "log": [
+  {
+   "step": 0,
+   "val": 0.16783002950251102
+  },
+  {
+   "step": 1000,
+   "train": 0.08806414157152176,
+   "val": 0.11589963641017675,
+   "sec": 2905.8042900562286
+  },
+  {
+   "step": 2000,
+   "train": 0.07137859612703323,
+   "val": 0.11267144232988358,
+   "sec": 6127.045952796936
+  }
+ ]
+}

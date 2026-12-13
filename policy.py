@@ -84,6 +84,24 @@ class VideoPolicy:
         return to_chunks(a)
 
 
+class HybridPolicy:
+    """BC for the first `bc_steps` steps of an episode, then the video policy. Tests whether the video
+    policy's failures come from the start of the episode, where only the instruction says which way to go."""
+
+    def __init__(self, bc, video, bc_steps=16):
+        self.bc, self.video, self.k = bc, video, bc_steps
+
+    def plan(self, hists, jobs):
+        early = [i for i, h in enumerate(hists) if len(h) <= self.k]
+        late = [i for i in range(len(hists)) if i not in early]
+        out = [None] * len(hists)
+        for idx, pol in ((early, self.bc), (late, self.video)):
+            if idx:
+                for i, c in zip(idx, pol.plan([hists[i] for i in idx], [jobs[i] for i in idx])):
+                    out[i] = c
+        return out
+
+
 class SmolVLAPolicy:
     """A lerobot SmolVLA checkpoint driven through the same simulator harness and episodes."""
 
