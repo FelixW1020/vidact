@@ -1,0 +1,18 @@
+{
+ "task": 7,
+ "init": 0,
+ "runs": {
+  "BC": {
+   "success": true,
+   "steps": 80
+  },
+  "video model -> IDM": {
+   "success": false,
+   "steps": 300
+  },
+  "with start fix": {
+   "success": false,
+   "steps": 300
+  }
+ }
+}

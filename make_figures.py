@@ -18,7 +18,7 @@ FIG = Path(__file__).parent / "figures"
 FIG.mkdir(exist_ok=True)
 
 INK, INK2, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"        # categorical slots 1-3 (validated)
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"   # categorical slots 1-4 (validated)
 RAMP = ["#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#0f4a96"]  # one-hue ramp for pool size
 TASKS = ["open middle drawer", "put bowl on stove", "put wine bottle on cabinet",
          "open top drawer, put bowl inside", "put bowl on cabinet", "push plate to stove",
@@ -59,31 +59,82 @@ def label_of(name):
 
 
 def fig_success(ev):
-    methods = [("bc", "BC", BLUE), ("smolvla", "SmolVLA", ORANGE), ("va", "Video model → IDM", AQUA)]
+    methods = [("bc", "", "BC", BLUE), ("smolvla", "", "SmolVLA", ORANGE),
+               ("va", "", "Video model → IDM", AQUA), ("va", "_fix", "… + episode-start fix", YELLOW)]
     demos = [3, 10]
-    fig, ax = plt.subplots(figsize=(7, 3.4), dpi=160)
-    w = 0.26
-    for k, (kind, name, col) in enumerate(methods):
+    fig, ax = plt.subplots(figsize=(7.6, 3.6), dpi=160)
+    w = 0.2
+    for k, (kind, suffix, name, col) in enumerate(methods):
         for i, d in enumerate(demos):
-            cand = {n: rows for n, rows in ev.items() if label_of(n)[:2] == (kind, d) and len(rows) == 200}
+            x = i + (k - 1.5) * w
+            cand = {n: rows for n, rows in ev.items()
+                    if label_of(n)[:2] == (kind, d) and label_of(n)[3] == suffix and len(rows) == 200}
             if not cand:
-                ax.text(i + (k - 1) * w, 2, "pending", rotation=90, ha="center", va="bottom", fontsize=8, color=INK2)
+                ax.text(x, 2, "not run", rotation=90, ha="center", va="bottom", fontsize=8, color=INK2)
                 continue
-            n, rows = max(cand.items(), key=lambda kv: rate(kv[1])[0])     # best variant if several
+            n, rows = max(cand.items(), key=lambda kv: rate(kv[1])[0])     # best pool size if several
             v = rate(rows)[0] * 100
-            x = i + (k - 1) * w
             ax.bar(x, v, w - 0.03, color=col)
-            ax.text(x, v + 1.5, f"{v:.1f}", ha="center", va="bottom", fontsize=9, color=INK)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in methods]
-    ax.legend(handles, [m[1] for m in methods], frameon=False, loc="upper left", ncol=3, fontsize=9,
+            ax.text(x, v + 1.5, f"{v:.1f}", ha="center", va="bottom", fontsize=8.5, color=INK)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=m[3]) for m in methods]
+    ax.legend(handles, [m[2] for m in methods], frameon=False, loc="upper left", ncol=4, fontsize=8.5,
               bbox_to_anchor=(0, 1.13))
     ax.set_xticks(range(len(demos)), [f"{d} labelled demos / task" for d in demos])
     ax.set_ylim(0, 100)
     ax.set_xlim(-0.5, len(demos) - 0.5)
-    ax.set_ylabel("success rate (%)")
+    ax.set_ylabel("success rate (%), 200 episodes")
     style(ax)
     fig.tight_layout()
     fig.savefig(FIG / "success.png", facecolor="white")
+    plt.close(fig)
+
+
+def fig_prompt():
+    """Action error with the true vs a wrong instruction, by moment in the episode."""
+    runs = [("d10_p0", "original video model"), ("d10_p0_fix_cfg4", "with episode-start fix (guidance 4)")]
+    runs = [(n, t) for n, t in runs if (R / "prompt" / n / "prompt_test.json").exists()]
+    if not runs:
+        return
+    fig, axes = plt.subplots(1, len(runs), figsize=(8, 3.0), dpi=160, sharey=True, squeeze=False)
+    for ax, (n, title) in zip(axes[0], runs):
+        r = json.loads((R / "prompt" / n / "prompt_test.json").read_text())
+        ts = sorted(int(t) for t in r if int(t) <= 16)
+        for key, lab, col in [("err_true_prompt", "true instruction", BLUE),
+                              ("err_wrong_prompt", "wrong instruction", ORANGE)]:
+            ys = [r[str(t)][key] for t in ts]
+            ax.plot(ts, ys, color=col, lw=2, marker="o", ms=7)
+            ax.text(ts[-1] + 0.6, ys[-1], lab, va="center", fontsize=8, color=INK)
+        ax.set_title(title, loc="left", fontsize=10)
+        ax.set_xticks(ts, [f"t={t}" + (" (still)" if t == 0 else "") for t in ts])
+        ax.set_xlim(-1.5, ts[-1] + 9)
+        style(ax)
+    axes[0][0].set_ylabel("IDM action error,\npredicted futures")
+    fig.tight_layout()
+    fig.savefig(FIG / "instruction_test.png", facecolor="white")
+    plt.close(fig)
+
+
+def fig_hybrid(ev):
+    """Same 50 episodes (inits 0-4): where does the video policy lose?"""
+    if "hybrid_d10_p0_i5" not in ev:
+        return
+    first5 = lambda rows: rate([x for x in rows if x["init_id"] < 5])[0] * 100
+    rows = [("video model → IDM", ev.get("va_d10_p0"), AQUA),
+            ("… + episode-start fix", ev.get("va_d10_p0_fix"), YELLOW),
+            ("BC for 16 steps, then video model → IDM", ev["hybrid_d10_p0_i5"], INK2),
+            ("BC", ev.get("bc_d10"), BLUE), ("SmolVLA", ev.get("smolvla_d10"), ORANGE)]
+    rows = [(n, first5(r), c) for n, r, c in rows if r]
+    fig, ax = plt.subplots(figsize=(6.6, 2.7), dpi=160)
+    y = np.arange(len(rows))[::-1]
+    ax.barh(y, [r[1] for r in rows], 0.62, color=[r[2] for r in rows])
+    for yy, (n, v, _) in zip(y, rows):
+        ax.text(v + 1, yy, f"{v:.0f}%", va="center", fontsize=9, color=INK)
+    ax.set_yticks(y, [r[0] for r in rows])
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("success (%), 10 demos / task, same 50 episodes")
+    style(ax, "x")
+    fig.tight_layout()
+    fig.savefig(FIG / "hybrid.png", facecolor="white")
     plt.close(fig)
 
 
@@ -145,7 +196,9 @@ def fig_video_loss():
     for f in sorted(R.glob("train/video_d*_p*.json")):
         m = re.fullmatch(r"video_d(\d+)_p(\d+)", f.stem)
         if m:
-            runs[(int(m.group(1)), int(m.group(2)))] = json.loads(f.read_text())["log"]
+            log = json.loads(f.read_text())["log"]
+            if log[-1]["step"] >= 6000:                       # finished runs only
+                runs[(int(m.group(1)), int(m.group(2)))] = log
     if not runs:
         return
     demos = sorted({d for d, _ in runs})
@@ -153,6 +206,7 @@ def fig_video_loss():
     fig, axes = plt.subplots(1, len(demos), figsize=(6.4 if len(demos) == 1 else 8, 3.0), dpi=160, sharey=True,
                              squeeze=False)
     for ax, d in zip(axes[0], demos):
+        ends = []
         for (dd, p), log in sorted(runs.items()):
             if dd != d:
                 continue
@@ -160,10 +214,15 @@ def fig_video_loss():
             s = [x["step"] for x in log]
             v = [x["val"] for x in log]
             ax.plot(s, v, color=col, lw=2)
-            ax.text(s[-1] + 80, v[-1], f"{p} pool tasks", va="center", fontsize=8, color=INK)
+            ends.append([v[-1], f"{p} pool tasks"])
+        ends.sort()
+        for i in range(1, len(ends)):                         # keep end labels apart
+            ends[i][0] = max(ends[i][0], ends[i - 1][0] + 0.0045)
+        for y, lab in ends:
+            ax.text(6080, y, lab, va="center", fontsize=8, color=INK)
         ax.set_title(f"{d} labelled demos / task", loc="left")
         ax.set_xlabel("training step")
-        ax.set_xlim(0, 7600)
+        ax.set_xlim(0, 7900)
         style(ax)
     axes[0][0].set_ylabel("flow-matching loss,\nheld-out demos")
     fig.tight_layout()
@@ -173,7 +232,8 @@ def fig_video_loss():
 
 def per_task_table(ev):
     cols = [n for n in ["bc_d3", "smolvla_d3", "bc_d10", "smolvla_d10"] if n in ev and len(ev[n]) == 200]
-    cols += sorted(n for n in ev if n.startswith("va_") and len(ev[n]) == 200)
+    cols += sorted((n for n in ev if n.startswith("va_") and len(ev[n]) == 200),
+                   key=lambda n: (label_of(n)[1], label_of(n)[3], label_of(n)[2] or 0))
     head = "| Task | " + " | ".join(cols) + " |\n|---|" + "---|" * len(cols) + "\n"
     body = ""
     for t in range(10):
@@ -185,6 +245,8 @@ def per_task_table(ev):
 if __name__ == "__main__":
     ev, dg = evals(), diags()
     fig_success(ev)
+    fig_prompt()
+    fig_hybrid(ev)
     fig_diag(dg)
     fig_pool(dg)
     fig_video_loss()
