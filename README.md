@@ -25,7 +25,7 @@ Only the IDM needs action labels, so the video model can also learn from video t
 | Video model | LTX-Video 0.9.5 (2B), LoRA rank 128, 512×512, 9 context frames → 16 future frames at 20 Hz. Context latents are kept clean (timestep 0); flow-matching loss only on future latents. Half of each batch comes from the target demos and half from the pool, so every condition sees the target demos equally often. 6,000 steps, batch 16 |
 | IDM | ResNet-18 over the current front and wrist frames, predicted front frames at +4/+8/+12/+16, and proprioception → 16 actions. Trained with synthetic damage on the future frames (blur, low resolution, JPEG, noise) |
 | BC control | the same network without future frames and with a task embedding |
-| SmolVLA | `lerobot-train --policy.type=smolvla` on the same 100 labelled episodes, 20k steps |
+| SmolVLA | `lerobot-train --policy.type=smolvla --policy.load_vlm_weights=true` on the same labelled episodes: 20k steps for 10 demos/task, 10k for 3 |
 | Evaluation | the same 200 episodes for every method: LIBERO's fixed initial states 0–19 for each of the 10 tasks. Max 300 steps; replan every 8 steps. All methods, including SmolVLA, run in one harness (`sim.py`, `eval.py`) so the episodes, image flips and action handling match exactly |
 
 ## Results so far
@@ -36,7 +36,8 @@ Only the IDM needs action labels, so the video model can also learn from video t
 |---|---|---|---|
 | BC | 10 | – | **84.5%** (169/200) |
 | BC | 3 | – | **64.5%** (129/200) |
-| SmolVLA | 10 | – | running |
+| SmolVLA | 10 | – | **87.5%** (175/200) |
+| SmolVLA | 3 | – | training |
 | Video model → IDM | 3 | 72 tasks | stopped after the first 16 episodes (task 0): 0/16. BC scores 4/20 on task 0 |
 
 With 10 demos, BC already reaches 84.5%, which leaves little room for a gain. The main comparison is therefore at 3 demos per task.
@@ -63,7 +64,7 @@ One closed-loop run of the video policy takes about 4 hours on one GPU. `diag.py
 
 - The pool-size sweep at 3 demos (0 / 9 / 18 / 36 / 72 tasks) and at 10 demos (0 / 72). Each gets the offline diagnostic; closed-loop runs only for the 0-vs-72 pairs.
 - An IDM trained on the video model's own predictions for the labelled demos, so it learns to read lagged, blurred futures (`gen_preds.py`, `idm.py --preds`).
-- SmolVLA closed-loop evaluation.
+- SmolVLA at 3 demos per task (10k steps).
 
 ## Files
 
