@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pt
+*.npz
+!results/**/*.npz
+*.npy
+*.log
+vidact_data/
+vidact_runs/
+.DS_Store
