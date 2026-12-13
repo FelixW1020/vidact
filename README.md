@@ -17,7 +17,7 @@
 - **Action-free video makes a better video model, but so far barely better actions.**
   - With 3 demos and no pool, the video model overfits after 1,000 steps: best held-out loss 0.117, rising to 0.130.
   - With 72 pool tasks, it settles at 0.110.
-  - The predicted-future action error moves only from 0.435 to 0.431. That is 5% of the gap to true futures, and possibly noise.
+  - The predicted-future action error moves only from 0.435 to 0.431. That closes about 7% of the remaining gap to true futures, and may be noise.
   - Lower video loss is not turning into the motion detail the IDM needs.
 
 ## Why this question
@@ -139,7 +139,7 @@ Flow-matching loss on held-out target demos, with fixed noise:
 | no pool | 0.117 (step 1,000, then overfits) | 0.435 | 25.0 dB |
 | 72 pool tasks | 0.110 | 0.431 | 25.1 dB |
 
-A 6% lower video loss closes only about 5% of the gap to true futures. Flow-matching loss weights every pixel equally. The IDM cares about a small region: where the gripper and the object it's touching will be. Pool video of other scenes improves the background and lighting statistics, which the loss rewards, more than the arm motion the IDM needs. The 18 / 36 / 9-task points, and closed-loop success for 0 vs 72, will show whether a trend exists.
+A 6% lower video loss closes only about 7% of the remaining gap to true futures. A likely reason, not yet tested: flow-matching loss weights every pixel equally. The IDM cares about a small region: where the gripper and the object it's touching will be. Pool video of other scenes improves the background and lighting statistics, which the loss rewards, more than the arm motion the IDM needs. The 18 / 36 / 9-task points, and closed-loop success for 0 vs 72, will show whether a trend exists.
 
 ### Run log
 
