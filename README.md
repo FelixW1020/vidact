@@ -1,7 +1,7 @@
 # vidact: does action-free video help a video-action policy when labelled demos are scarce?
 
-> **Status: in progress. Last update 13 Dec 2026, 04:30 UTC.**
-> Baselines are done. The first video-action model is diagnosed, and the pool-size sweep is training.
+> **Status: in progress. Last update 13 Dec 2026, 06:15 UTC.**
+> Baselines are done. The 0- and 72-pool-task video models at 3 demos are trained and diagnosed. The rest of the sweep is training, and closed-loop runs are under way.
 > Every number here comes from a file in [`results/`](results/), and [`make_figures.py`](make_figures.py) rebuilds every figure from those files.
 
 ## TL;DR so far
@@ -14,7 +14,11 @@
   - The predicted futures get the direction of motion right, but the arm lags and blurs by +12 to +16 frames.
   - Fed those predictions, the IDM's error is 0.431, worse than BC.
   - Doubling the sampling steps changes nothing.
-- **Early sign the action-free pool helps.** Without it, the 3-demo video model starts to overfit after 1,000 steps (held-out loss rises). With 72 tasks of action-free video, held-out loss keeps falling and settles lower. Whether this becomes better actions is what the sweep below measures.
+- **Action-free video makes a better video model, but so far barely better actions.**
+  - With 3 demos and no pool, the video model overfits after 1,000 steps: best held-out loss 0.117, rising to 0.130.
+  - With 72 pool tasks, it settles at 0.110.
+  - The predicted-future action error moves only from 0.435 to 0.431. That is 5% of the gap to true futures, and possibly noise.
+  - Lower video loss is not turning into the motion detail the IDM needs.
 
 ## Why this question
 
@@ -116,7 +120,9 @@ What the errors look like. Top row: true frames at +4, +8, +12, +16 steps. Botto
 
 ![Predicted vs true futures](results/diag/d3_p72/grid_004.png)
 
-### 3. Does action-free video help the video model?
+### 3. Does action-free video help?
+
+**The video model: yes.**
 
 ![Held-out loss](figures/video_val_loss.png)
 
@@ -124,7 +130,16 @@ Flow-matching loss on held-out target demos, with fixed noise:
 - With **3 demos and no pool**, held-out loss turns upward after step 1,000. The model is memorising 30 episodes.
 - With **72 pool tasks** it keeps improving and plateaus near 0.110.
 
-The open question is whether lower loss gives better actions. The sweep answers it with the diagnostic and closed-loop success.
+**The actions: barely, so far.** The plot below gives the IDM's action error with predicted futures, against pool size. Dashed lines mark BC and the true-future ceiling.
+
+![Pool size vs action error](figures/pool_d3.png)
+
+| 3 demos/task | best held-out video loss | action error, predicted futures | PSNR |
+|---|---|---|---|
+| no pool | 0.117 (step 1,000, then overfits) | 0.435 | 25.0 dB |
+| 72 pool tasks | 0.110 | 0.431 | 25.1 dB |
+
+A 6% lower video loss closes only about 5% of the gap to true futures. Flow-matching loss weights every pixel equally. The IDM cares about a small region: where the gripper and the object it's touching will be. Pool video of other scenes improves the background and lighting statistics, which the loss rewards, more than the arm motion the IDM needs. The 18 / 36 / 9-task points, and closed-loop success for 0 vs 72, will show whether a trend exists.
 
 ### Run log
 
@@ -134,6 +149,7 @@ The open question is whether lower loss gives better actions. The sweep answers 
 | 12 Dec | BC: 84.5% (10 demos), 64.5% (3 demos). The main regime moves to 3 demos. |
 | 13 Dec | Video model with 3 demos and 72 pool tasks finished; the diagnostic shows the video model is the bottleneck (above). |
 | 13 Dec | SmolVLA, 10 demos: 87.5%. |
+| 13 Dec | Video model, 3 demos, no pool: overfits after 1k steps. Its action error with predicted futures is 0.435, vs 0.431 with 72 pool tasks. |
 
 ### In flight
 
