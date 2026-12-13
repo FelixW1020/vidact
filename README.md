@@ -111,10 +111,16 @@ The first video-action run (3 demos, 72 pool tasks) was stopped after 16 episode
 | **predicted** by the video model (the policy) | 0.431 | 96.2% |
 | current frame repeated (no motion) | 0.500 | 94.5% |
 | predicted, 24 sampling steps instead of 12 | 0.435 | — |
+| predicted, IDM retrained on the video model's own predictions | 0.422 | 96.1% |
 
 - The futures carry real action information: true futures beat BC.
 - The predictions recover about 60% of the gap between "no motion" and "true future". PSNR against the true frames is 25 dB.
 - More sampling steps do not help, so the limit is what the model learned from 3 demos per task, not the sampler.
+- **IDM retrained on the video model's own predictions** ([`gen_preds.py`](gen_preds.py): 1,910 predicted moments from the 30 labelled demos, swapped in for the true futures half the time):
+  - The policy's error falls from 0.431 to 0.422, still behind BC's 0.412.
+  - The IDM learned to trust the futures less. Its error with true futures rose (0.381 → 0.403), and with no motion it fell (0.500 → 0.442).
+  - So it moves toward BC rather than reading the predictions better.
+  - Its simulator run is queued.
 
 What the errors look like. Top row: true frames at +4, +8, +12, +16 steps. Bottom row: predicted. The predicted arm heads the right way but trails the real one and smears by +16.
 
@@ -149,6 +155,7 @@ A 6% lower video loss closes only about 7% of the remaining gap to true futures.
 | 12 Dec | BC: 84.5% (10 demos), 64.5% (3 demos). The main regime moves to 3 demos. |
 | 13 Dec | Video model with 3 demos and 72 pool tasks finished; the diagnostic shows the video model is the bottleneck (above). |
 | 13 Dec | SmolVLA, 10 demos: 87.5%. |
+| 13 Dec | IDM retrained on predicted futures: policy error 0.431 → 0.422, still behind BC (0.412). |
 | 13 Dec | Video model, 3 demos, no pool: overfits after 1k steps. Its action error with predicted futures is 0.435, vs 0.431 with 72 pool tasks. |
 
 ### In flight
@@ -157,7 +164,7 @@ A 6% lower video loss closes only about 7% of the remaining gap to true futures.
 |---|---|---|
 | Video model, 3 demos, pool 0 / 18 / 36 / 9 tasks | H100 | training one after another, ~2.6 h each |
 | Video model, 10 demos, pool 0 and 72 | A100 / H100 | training |
-| IDM trained on the video model's own predictions for the labelled demos ([`gen_preds.py`](gen_preds.py), `idm.py --preds`) | A100 | running. It teaches the IDM to read lagged, blurred futures; the fix aimed at the bottleneck above |
+| Closed loop with the IDM retrained on predicted futures | H100 | queued |
 | SmolVLA, 3 demos | A100 | training |
 | Closed loop for the key pairs (pool 0 vs 72, at 3 and 10 demos) | after training | — |
 
