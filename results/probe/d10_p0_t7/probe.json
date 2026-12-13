@@ -1,0 +1,32 @@
+{
+ "bc": {
+  "success": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "steps": [
+   80,
+   80,
+   76,
+   76
+  ],
+  "mean_abs_arm_action": 0.17306889118626714
+ },
+ "video": {
+  "success": [
+   false,
+   false,
+   false,
+   false
+  ],
+  "steps": [
+   300,
+   300,
+   300,
+   300
+  ],
+  "mean_abs_arm_action": 0.07738178338561404
+ }
+}

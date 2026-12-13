@@ -1,6 +1,6 @@
 # vidact: does action-free video help a video-action policy when labelled demos are scarce?
 
-> **Status: in progress. Last update 13 Dec 2026, 08:45 UTC.**
+> **Status: in progress. Last update 13 Dec 2026, 09:20 UTC.**
 > Baselines are done. The video-action policy's first closed-loop runs failed, and the cause is traced to the episode start (section 4). The pool-size sweep is still training.
 > Every number here comes from a file in [`results/`](results/), and [`make_figures.py`](make_figures.py) rebuilds every figure from those files.
 
@@ -14,6 +14,7 @@
   - Swapping in the wrong instruction hardly changes its first prediction.
   - The arm makes a generic first move toward the middle of the table. The model then reads the task from that motion and follows its own mistake.
   - Once the arm is already moving the right way, the instruction does matter: the wrong one raises action error from 0.35 to 0.52.
+- **Test of the diagnosis:** let BC make the first 16 steps, then hand over to the video policy. Success rises from about 6% to 48% on the same 50 episodes (BC 78%).
 - **The IDM needs the right future frames.** Given the *true* future frames, it predicts the demonstrated actions better than BC: action error 0.381 vs 0.412.
 - **Action-free video makes a better video model, but so far barely better actions.**
   - With 3 demos and no pool, the video model overfits after 1,000 steps. With 72 pool tasks its held-out loss settles at 0.110.
@@ -180,6 +181,22 @@ So the arm is not just slow. It heads for the wrong place from the first moves.
 - At the start of a LIBERO-Goal episode every task looks the same, so the instruction is the only cue. The model has learned only a weak, averaged first move, and the IDM turns it into a small move toward the middle of the table.
 - After that the context frames show motion toward the wrong object. The model reads the task from the motion and follows its own mistake.
 - The offline diagnostic in section 2 sampled only t ≥ 16, after the demonstrator had already committed to the goal. That is why it understated the gap.
+- The 3-demo model (72 pool tasks) listens even less. Swapping the instruction barely changes its action error at any moment (t = 8: 0.414 vs 0.448).
+
+**Test of the diagnosis: give the video policy a correct start.** BC drives the first 16 steps, then the video policy takes over for the rest of the episode. Same 50 episodes (initial states 0–4 of every task), 10 demos per task:
+
+| Policy | Success |
+|---|---|
+| video model → IDM throughout | about 6% |
+| **BC for 16 steps, then video model → IDM** | **48%** (24/50) |
+| BC throughout | 78% (39/50) |
+| SmolVLA throughout | 86% (43/50) |
+
+Sixteen steps are a small part of each episode: BC alone finishes even the shortest task in about 80. So the video policy does most of the work in the hybrid. The start explains most of the failure. Even after a good start, the video policy is 30 points behind BC on these episodes.
+
+What this suggests for the method, not yet tested:
+- Train the video model so the instruction matters at a still start. Oversample episode-start clips, and drop the text at random during training so classifier-free guidance can amplify it at sampling time.
+- In this setting a single first frame is ambiguous across ten goals. Video-action systems that rely on strong language-conditioned video pretraining avoid this problem, and a 3- to 10-demo LoRA does not get there.
 
 ### Run log
 
@@ -192,6 +209,7 @@ So the arm is not just slow. It heads for the wrong place from the first moves.
 | 13 Dec | SmolVLA, 3 demos: 72.5%. |
 | 13 Dec | Video policy in closed loop: 4.0% (3 demos, 72 pool tasks); 10 demos, no pool, about 7% partway. |
 | 13 Dec | Probe and instruction test: the failure starts at the first move, where the model ignores the instruction (section 4). |
+| 13 Dec | BC for the first 16 steps, then the video policy: 48% vs about 6% for the video policy alone (10 demos, 50 episodes). |
 | 13 Dec | IDM retrained on predicted futures: policy error 0.431 → 0.422, still behind BC (0.412). |
 | 13 Dec | Video model, 3 demos, no pool: overfits after 1k steps. Its action error with predicted futures is 0.435, vs 0.431 with 72 pool tasks. |
 
@@ -202,7 +220,6 @@ So the arm is not just slow. It heads for the wrong place from the first moves.
 | Video model, 3 demos, pool 18 / 36 / 9 tasks, each with the offline diagnostic | H100 | training one after another, ~2.6 h each |
 | Video model, 10 demos, 72 pool tasks | H100 | queued after the 3-demo sweep |
 | Closed loop: 10 demos no pool; 3 demos no pool; 3 demos with the IDM retrained on predicted futures | A100 / H100 | running |
-| BC for the first 16 steps, then the video policy (tests the episode-start diagnosis), 50 episodes | A100 | running |
 
 ## Reproduce
 
