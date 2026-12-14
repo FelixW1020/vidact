@@ -1,6 +1,8 @@
 # vidact: does action-free video help a video-action policy when labelled demos are scarce?
 
-> **Status: main results in. Last update 13 Dec 2026, 18:30 UTC.** One run is still going: the episode-start fix with 72 pool tasks (section 5).
+> **Project site: https://felixw1020.github.io/vidact-site/** (the full write-up with interactive charts).
+>
+> **Status: complete. Last update 14 Dec 2026.** The episode-start fix with 72 pool tasks did not finish: the provider shut down the H100 running it (section 5).
 > Every number here comes from a file in [`results/`](results/), and [`make_figures.py`](make_figures.py) rebuilds every figure from those files.
 
 ![BC vs the video policy vs the video policy with the episode-start fix, same episode](figures/rollout_main.gif)
@@ -242,7 +244,7 @@ The guidance scale (1, 2 or 4) is picked by the lowest action error on **held-ou
 - The fix does what it was meant to do. At the still start the instruction now matters: a wrong one raises action error from 0.40 to 0.67, where before it went only from 0.57 to 0.64. The error with the right instruction falls from 0.57 to 0.40.
 - Closed-loop success more than doubles, 8.5% → 19.5%. The gains are in "wine bottle on top of the cabinet" (2 → 13 of 20) and "push the plate to the front of the stove" (2 → 9).
 - It is still far below BC (84.5%) and below the BC-start hybrid (48% on the same 50 episodes). The drawer, cream-cheese and stove-knob tasks stay at 0–1 of 20. Those need a precise first approach to a small target, and a blurry 512 px prediction from 10 demos does not give the IDM enough to go on.
-- Running: the same fix with 72 pool tasks. It is the cleaner test of whether action-free video helps once the start problem is addressed.
+- Not finished: the same fix with 72 pool tasks, the cleaner test of whether action-free video helps once the start problem is addressed. The H100 running it was shut down by the provider before it completed.
 
 ### Run log
 
@@ -261,11 +263,11 @@ The guidance scale (1, 2 or 4) is picked by the lowest action error on **held-ou
 | 13 Dec | Pool sweep done (0 / 18 / 36 / 72 tasks at 3 demos; 0 / 72 at 10): action error flat; closed loop 2.5 / 4.0% (3 demos) and 8.5 / 4.5% (10 demos). |
 | 13 Dec | Episode-start fix (start oversampling + text dropout + guidance 4): 8.5% → 19.5%. |
 
-### In flight
+### Not finished
 
 | Run | Where | Status |
 |---|---|---|
-| Episode-start fix with 72 pool tasks, 10 demos: train, pick guidance on held-out demos, 200 closed-loop episodes ([`fix_chain.sh`](fix_chain.sh) `72`) | H100 | starts when the 9-pool-task point of the sweep finishes, ~6 h in all |
+| Episode-start fix with 72 pool tasks, 10 demos ([`fix_chain.sh`](fix_chain.sh) `72`) | H100 | lost: the provider shut the machine down before it finished |
 
 ## Reproduce
 
