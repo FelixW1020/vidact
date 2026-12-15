@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run on the laptop: wait until a GPU machine's job chain writes its DONE marker, then pull results and
 # checkpoints, push results to GitHub, and delete the machine (Hyperstack instances cannot be stopped).
-#   nohup ./finalize.sh rhoda-va AUTO_VA_DONE > finalize_va.log 2>&1 &
+#   nohup ./finalize.sh gpu-a100 AUTO_VA_DONE > finalize_va.log 2>&1 &
 set -u
 export PATH=$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH
 host=$1 marker=$2
